@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Jadwal Pertandingan - WAR SCORING</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap');
+        
+        body { 
+            font-family: 'Montserrat', sans-serif; 
+            background-color: #f8fafc; 
+            color: #0f172a; 
+            margin: 0; 
+        }
+
+        /* Memastikan warna background tercetak di PDF */
+        * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        .custom-scroll { overflow: auto; }
+        .custom-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        .gugur-block { background-color: #e2e8f0 !important; color: #94a3b8 !important; }
+        .gugur-text { text-decoration: line-through; opacity: 0.7; }
+
+        /* PENGATURAN CETAK PDF RAPI (NATIVE BROWSER PRINT) */
+        @media print {
+            /* Sembunyikan elemen UI kontrol */
+            .no-print { display: none !important; }
+            
+            /* Reset Layout */
+            body { background-color: white !important; }
+            .min-h-screen, .h-screen { min-height: auto !important; height: auto !important; }
+            .flex-1 { flex: none !important; }
+            .overflow-hidden, .custom-scroll { overflow: visible !important; }
+            .shadow-lg, .shadow-sm { box-shadow: none !important; }
+            
+            /* Konfigurasi Kertas */
+            @page { margin: 1cm; size: A4 portrait; }
+
+            /* Konfigurasi Tabel agar Tidak Terpotong */
+            table { width: 100% !important; border-collapse: collapse !important; page-break-inside: auto; }
+            tr { page-break-inside: avoid !important; page-break-after: auto; }
+            thead { display: table-header-group !important; } /* Ulangi header tabel di tiap halaman */
+            
+            /* Paksa border dan warna di PDF */
+            th, td { border: 1px solid #94a3b8 !important; }
+            th.bg-blue-700 { background-color: #1d4ed8 !important; color: white !important; }
+            th.bg-red-700 { background-color: #b91c1c !important; color: white !important; }
+            th.bg-slate-800 { background-color: #1e293b !important; color: white !important; }
+            .bg-blue-600 { background-color: #2563eb !important; color: white !important; }
+            .bg-red-600 { background-color: #dc2626 !important; color: white !important; }
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- HEADER / KOP JADWAL (Tampil di Web & Cetak) -->
+    <header class="bg-white shadow-sm border-b border-slate-200 p-4 md:py-6 px-4 md:px-10 flex justify-between items-center z-10 sticky top-0" id="main-header">
+        <!-- Logo Kiri -->
+        <img src="https://iili.io/oK93Fg1.png" alt="Logo Kiri" class="h-12 w-12 md:h-20 md:w-20 object-contain shadow-md rounded-full border-2 border-slate-100">
+        
+        <div class="text-center flex-1 px-4">
+            <h1 class="text-sm md:text-2xl font-black uppercase text-amber-600 tracking-wider">Jadwal Pertandingan</h1>
+            <h2 class="text-xs md:text-xl font-extrabold text-slate-800 mt-1 uppercase tracking-widest">WAR SCORING</h2>
+            <p class="text-[10px] md:text-sm font-semibold text-slate-500 mt-1"></p>
+        </div>
+
+        <!-- Logo Kanan -->
+        <img src="https://iili.io/oK93JsV.png" alt="Logo Kanan" class="h-12 w-12 md:h-20 md:w-20 object-contain shadow-md rounded-full border-2 border-slate-100">
+    </header>
+
+    <!-- KONTROL / MENU (Hanya tampil di Web) -->
+    <div class="p-4 flex flex-col md:flex-row justify-between items-center gap-4 bg-slate-50 no-print">
+        
+        <!-- Paginasi -->
+        <div class="flex items-center gap-2 font-bold text-xs">
+            <button onclick="prevPage()" class="px-4 py-2 bg-slate-200 rounded hover:bg-slate-300 transition-colors"><i class="fas fa-chevron-left"></i></button>
+            <span id="page-info" class="px-4 py-2 bg-white border border-slate-200 rounded shadow-sm">Hal 1 / 1</span>
+            <button onclick="nextPage()" class="px-4 py-2 bg-slate-200 rounded hover:bg-slate-300 transition-colors"><i class="fas fa-chevron-right"></i></button>
+        </div>
+
+        <!-- Tombol Cetak PDF -->
+        <button onclick="cetakPDF()" class="w-full md:w-auto bg-amber-600 text-white font-black text-xs px-6 py-3 rounded-xl shadow-md hover:bg-amber-700 active:scale-95 transition-all flex items-center justify-center gap-2 border-b-4 border-amber-800">
+            <i class="fas fa-print text-lg"></i> CETAK PDF
+        </button>
+    </div>
+
+    <!-- WRAPPER TABEL (Tampil di Web & Cetak) -->
+    <div class="flex-1 p-4 md:px-10 overflow-hidden flex flex-col">
+        <div class="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden flex-1 flex flex-col">
+            <div class="overflow-x-auto custom-scroll flex-1">
+                <table class="w-full text-left border-collapse min-w-[800px]">
+                    <thead class="bg-slate-800 text-white uppercase text-[10px] tracking-wider">
+                        <tr>
+                            <th class="p-3 text-center border-r border-slate-700 w-12">No</th>
+                            <th class="p-3 text-center border-r border-slate-700 w-24">Fase</th>
+                            <th class="p-3 text-center border-r border-slate-700 w-20">Partai</th>
+                            <th class="p-3 text-center border-r border-slate-700 bg-blue-700 w-64">Sudut Biru</th>
+                            <th class="p-3 text-center border-r border-slate-700">Kelas Tanding</th>
+                            <th class="p-3 text-center border-r border-slate-700 bg-red-700 w-64">Sudut Merah</th>
+                            <th class="p-3 text-center w-32">Score</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="text-xs font-semibold text-slate-700">
+                        <!-- Data kerangka dirender melalui JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+  apiKey: "AIzaSyAHIPab-S8DM2zR7Fd2SDjlELJHRPB8TkA",
+  authDomain: "warscoring-60650.firebaseapp.com",
+  databaseURL: "https://warscoring-60650-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "warscoring-60650",
+  storageBucket: "warscoring-60650.firebasestorage.app",
+  messagingSenderId: "782315540387",
+  appId: "1:782315540387:web:c0e9f78dfcbb3375719416"
+};
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        const dbRef = ref(database, 'pencak_scoring_state');
+
+        let allMatches = [];
+        let parentLinks = {};
+        let currentPage = 1;
+        const itemsPerPage = 20;
+        let isPrinting = false; // Flag untuk merender semua data saat cetak
+
+        // Mendengarkan perubahan data dari Firebase Realtime
+        onValue(dbRef, (snapshot) => {
+            const data = snapshot.val();
+            if (data && data.matches) { 
+                // Filter hanya pertandingan yang relevan dengan skema Bracket
+                allMatches = data.matches.filter(m => m.m || m.b).sort((a, b) => parseInt(a.p) - parseInt(b.p));
+                buildTreeLinks(); 
+                renderTable();
+            }
+        });
+
+        // -------------------------------------------------------------
+        // LOGIKA PENENTUAN FASE (Support Peserta vs BYE)
+        // -------------------------------------------------------------
+        function buildTreeLinks() {
+            parentLinks = {};
+            const sanitize = str => (str || "").toUpperCase().trim();
+
+            // TAHAP 1: Relasi Eksplisit
+            allMatches.forEach(m => {
+                const matchB = (m.b || "").match(/PEMENANG PARTAI (\d+)/i);
+                const matchM = (m.m || "").match(/PEMENANG PARTAI (\d+)/i);
+                
+                if (matchB) parentLinks[parseInt(matchB[1])] = m.p;
+                if (matchM) parentLinks[parseInt(matchM[1])] = m.p;
+            });
+
+            // TAHAP 2: Relasi Implisit
+            [...allMatches].sort((a, b) => parseInt(a.p) - parseInt(b.p)).forEach(m => {
+                if (!parentLinks[m.p]) {
+                    const names = [];
+                    const bName = sanitize(m.b);
+                    const mName = sanitize(m.m);
+                    
+                    if (bName && bName !== 'BYE' && !bName.includes('PEMENANG')) names.push(bName);
+                    if (mName && mName !== 'BYE' && !mName.includes('PEMENANG')) names.push(mName);
+
+                    for (const pName of names) {
+                        const nextMatch = allMatches.find(later =>
+                            parseInt(later.p) > parseInt(m.p) &&
+                            later.kelas === m.kelas && later.cat === m.cat && later.gender === m.gender &&
+                            (sanitize(later.b) === pName || sanitize(later.m) === pName)
+                        );
+                        if (nextMatch) {
+                            parentLinks[m.p] = nextMatch.p;
+                            break; 
+                        }
+                    }
+                }
+            });
+        }
+
+        // Fungsi mendapatkan Fase (DIUBAH MENJADI HITAM)
+        function getPhase(matchId) {
+            let depth = 0;
+            let currentId = matchId;
+            
+            while(parentLinks[currentId]) {
+                depth++;
+                currentId = parentLinks[currentId];
+            }
+
+            // Semua kelas warna teks dijadikan text-black
+            if(depth === 0) return { name: "FINAL", class: "text-black" };
+            if(depth === 1) return { name: "SEMI FINAL", class: "text-black" };
+            if(depth === 2) return { name: "PEREMPAT FINAL", class: "text-black" };
+            return { name: "PENYISIHAN", class: "text-black" };
+        }
+
+        // -------------------------------------------------------------
+        // RENDER TABEL DOM
+        // -------------------------------------------------------------
+        window.prevPage = function() {
+            if(currentPage > 1) { 
+                currentPage--; 
+                forceRebuild();
+                renderTable(); 
+            }
+        }
+
+        window.nextPage = function() {
+            const totalPages = Math.ceil(allMatches.length / itemsPerPage);
+            if(currentPage < totalPages) { 
+                currentPage++; 
+                forceRebuild(); 
+                renderTable(); 
+            }
+        }
+
+        function forceRebuild() {
+            document.getElementById('table-body').innerHTML = '';
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('table-body');
+            const pageInfo = document.getElementById('page-info');
+            
+            if(allMatches.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center p-10 text-slate-400 font-bold uppercase">Data Pertandingan Belum Tersedia</td></tr>`;
+                pageInfo.innerText = "Hal 1 / 1";
+                return;
+            }
+
+            const totalPages = Math.ceil(allMatches.length / itemsPerPage);
+            if(currentPage > totalPages) currentPage = totalPages;
+            pageInfo.innerText = `Hal ${currentPage} / ${totalPages}`;
+
+            // Jika sedang mode cetak, render SEMUA data sekaligus. Jika tidak, pakai paginasi.
+            let paginatedMatches = [];
+            let startIdx = 0;
+            
+            if (isPrinting) {
+                paginatedMatches = allMatches;
+            } else {
+                startIdx = (currentPage - 1) * itemsPerPage;
+                const endIdx = startIdx + itemsPerPage;
+                paginatedMatches = allMatches.slice(startIdx, endIdx);
+            }
+
+            // Bangun ulang kerangka tabel jika jumlah baris berubah
+            if(tbody.children.length !== paginatedMatches.length || tbody.children[0].children.length === 1) {
+                tbody.innerHTML = '';
+                paginatedMatches.forEach(() => {
+                    const tr = document.createElement('tr');
+                    tr.className = "border-b border-slate-200 hover:bg-slate-50 transition-colors duration-200";
+                    tr.innerHTML = `
+                        <td class="col-no p-3 border-r border-slate-200 text-center font-bold text-slate-500"></td>
+                        <td class="col-phase p-3 border-r border-slate-200 text-center text-[10px] font-black uppercase leading-tight"></td>
+                        <td class="col-partai p-3 border-r border-slate-200 text-center font-black text-lg text-slate-700"></td>
+                        
+                        <td class="col-blue-box p-3 border-r border-slate-200 text-center transition-colors">
+                            <div class="col-blue-name font-black text-sm uppercase"></div>
+                            <div class="col-blue-kontingen text-[9px] mt-1 font-semibold opacity-90"></div>
+                        </td>
+                        
+                        <td class="p-3 border-r border-slate-200 text-center">
+                            <span class="col-kelas bg-slate-100 px-3 py-1 rounded border border-slate-200 font-bold uppercase text-[10px] text-slate-600 whitespace-nowrap"></span>
+                        </td>
+                        
+                        <td class="col-red-box p-3 border-r border-slate-200 text-center transition-colors">
+                            <div class="col-red-name font-black text-sm uppercase"></div>
+                            <div class="col-red-kontingen text-[9px] mt-1 font-semibold opacity-90"></div>
+                        </td>
+                        
+                        <td class="p-3 text-center">
+                            <div class="flex items-center justify-center gap-2">
+                                <div class="w-7 h-7 bg-white border-2 border-blue-600 rounded shadow-sm"></div>
+                                <span class="text-slate-400 font-bold text-[10px]">-</span>
+                                <div class="w-7 h-7 bg-white border-2 border-red-600 rounded shadow-sm"></div>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            paginatedMatches.forEach((match, index) => {
+                const tr = tbody.children[index];
+                const globalIndex = isPrinting ? (index + 1) : (startIdx + index + 1);
+                
+                const phaseData = getPhase(match.p);
+                
+                const isSelesai = match.status === 'selesai';
+                const bGugur = isSelesai && match.winnerSide === 'merah';
+                const rGugur = isSelesai && match.winnerSide === 'biru';
+
+                const blueBoxClass = bGugur ? 'gugur-block' : 'bg-blue-600 text-white';
+                const blueTextClass = bGugur ? 'gugur-text' : '';
+                
+                const redBoxClass = rGugur ? 'gugur-block' : 'bg-red-600 text-white';
+                const redTextClass = rGugur ? 'gugur-text' : '';
+
+                tr.querySelector('.col-no').innerText = globalIndex;
+                
+                tr.querySelector('.col-phase').className = `col-phase p-3 border-r border-slate-200 text-center text-[10px] font-black uppercase leading-tight ${phaseData.class}`;
+                tr.querySelector('.col-phase').innerHTML = phaseData.name.replace(' ', '<br>');
+                
+                tr.querySelector('.col-partai').innerText = match.p || '-';
+                tr.querySelector('.col-kelas').innerText = `${match.kelas || ''} ${match.cat || ''} ${match.gender || ''}`.trim() || '-';
+
+                tr.querySelector('.col-blue-box').className = `col-blue-box p-3 border-r border-slate-200 text-center transition-colors ${blueBoxClass}`;
+                tr.querySelector('.col-blue-name').className = `col-blue-name font-black text-sm uppercase ${blueTextClass}`;
+                tr.querySelector('.col-blue-name').innerText = match.b || 'BYE';
+                tr.querySelector('.col-blue-kontingen').className = `col-blue-kontingen text-[9px] mt-1 font-semibold opacity-90 ${blueTextClass}`;
+                tr.querySelector('.col-blue-kontingen').innerText = match.kb || '-';
+
+                tr.querySelector('.col-red-box').className = `col-red-box p-3 border-r border-slate-200 text-center transition-colors ${redBoxClass}`;
+                tr.querySelector('.col-red-name').className = `col-red-name font-black text-sm uppercase ${redTextClass}`;
+                tr.querySelector('.col-red-name').innerText = match.m || 'BYE';
+                tr.querySelector('.col-red-kontingen').className = `col-red-kontingen text-[9px] mt-1 font-semibold opacity-90 ${redTextClass}`;
+                tr.querySelector('.col-red-kontingen').innerText = match.km || '-';
+            });
+        }
+
+        // -------------------------------------------------------------
+        // LOGIKA CETAK PDF (NATIVE PRINT)
+        // -------------------------------------------------------------
+        window.cetakPDF = function() {
+            if(allMatches.length === 0) {
+                alert("Tidak ada data jadwal untuk dicetak!");
+                return;
+            }
+
+            // Aktifkan mode print agar merender seluruh baris pertandingan tanpa batas 20/halaman
+            isPrinting = true;
+            forceRebuild();
+            renderTable(); 
+
+            // Beri jeda agar browser selesai menggambar tabel yang panjang
+            setTimeout(() => {
+                window.print();
+            }, 500);
+        }
+
+        // Event saat jendela cetak ditutup (berhasil/batal cetak)
+        window.onafterprint = function() {
+            // Matikan mode cetak dan kembalikan tabel ke sistem paginasi
+            isPrinting = false;
+            forceRebuild();
+            renderTable();
+        }
+    </script>
+</body>
+</html>
